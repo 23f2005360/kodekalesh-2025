@@ -496,3 +496,7 @@ For issues and questions:
 
 Made with ❤️ for public health awareness
 
+App Download link and QR
+<img width="322" height="317" alt="image" src="https://github.com/user-attachments/assets/70dc993d-35c4-4282-b90d-8eac622c138f" />
+https://expo.dev/accounts/altvedansh/projects/diseaseTrack/builds/ea849d06-e61a-4e31-b761-9a75cc93ad12
+
