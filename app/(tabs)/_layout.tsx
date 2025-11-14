@@ -24,6 +24,13 @@ export default function TabLayout() {
 				}}
 			/>
 			<Tabs.Screen
+				name="shield"
+				options={{
+					title: 'Shield',
+					tabBarIcon: ({ color }) => <IconSymbol size={28} name="shield.fill" color={color} />,
+				}}
+			/>
+			<Tabs.Screen
 				name="explore"
 				options={{
 					title: 'Explore',

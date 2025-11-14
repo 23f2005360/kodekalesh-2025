@@ -13,6 +13,27 @@ const userSchema = new mongoose.Schema({
     type: String,
     sparse: true
   },
+  // Bluetooth device ID for Shield Mode proximity detection
+  bluetoothId: {
+    type: String,
+    sparse: true,
+    index: true
+  },
+  // Shield Mode settings
+  shieldMode: {
+    enabled: {
+      type: Boolean,
+      default: false
+    },
+    lastActive: {
+      type: Date
+    },
+    // Whether user is currently broadcasting as having symptoms
+    hasSymptomsFlag: {
+      type: Boolean,
+      default: false
+    }
+  },
   // Location preferences (for region-based alerts)
   preferredRegions: [{
     type: String,

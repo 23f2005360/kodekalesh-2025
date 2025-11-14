@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const { body, validationResult } = require('express-validator');
 const Symptom = require('../models/Symptom');
 const User = require('../models/User');
@@ -8,8 +9,63 @@ const { io } = require('../server');
 
 const router = express.Router();
 
+const TRUST_PROXY_ENABLED = Boolean(process.env.TRUST_PROXY?.trim());
+
+const normalizeIp = (ip) => ip ? ip.replace(/^::ffff:/, '') : ip;
+
+const getClientIp = (req) => {
+  const expressIp = normalizeIp(req.ip);
+  if (expressIp) {
+    return expressIp;
+  }
+
+  if (TRUST_PROXY_ENABLED) {
+    const forwarded = req.headers['x-forwarded-for'];
+    if (forwarded) {
+      return normalizeIp(forwarded.split(',')[0].trim());
+    }
+  }
+
+  if (req.socket?.remoteAddress) {
+    return normalizeIp(req.socket.remoteAddress);
+  }
+
+  return null;
+};
+
+async function moderateSymptomNotes(symptoms) {
+  const symptomsWithNotes = symptoms.filter(s => s.notes);
+  if (symptomsWithNotes.length === 0) {
+    return { moderationStatus: 'approved', moderationReason: '' };
+  }
+
+  try {
+    const moderationResult = await moderateContent(
+      symptomsWithNotes.map(s => s.notes).join(' ')
+    );
+    return {
+      moderationStatus: moderationResult.isSafe ? 'approved' : 'flagged',
+      moderationReason: moderationResult.reason
+    };
+  } catch (error) {
+    console.error('Content moderation error:', error);
+    return { moderationStatus: 'approved', moderationReason: '' };
+  }
+}
+
+const sanitizeSymptomReport = (report) => ({
+  id: report._id,
+  symptoms: report.symptoms,
+  location: report.location,
+  temperature: report.temperature,
+  symptomStartDate: report.symptomStartDate,
+  reportedAt: report.reportedAt,
+  updatedAt: report.updatedAt
+});
+
 // Validation middleware
 const validateSymptomReport = [
+  body('anonymousId').isString().notEmpty().withMessage('Anonymous ID is required'),
   body('symptoms').isArray({ min: 1 }).withMessage('At least one symptom is required'),
   body('symptoms.*.name').isIn([
     'fever', 'cough', 'rash', 'headache', 'fatigue', 'nausea',
@@ -24,6 +80,10 @@ const validateSymptomReport = [
   body('location.coordinates.1').isFloat({ min: -90, max: 90 }).withMessage('Invalid latitude')
 ];
 
+const validateReportOwnership = [
+  body('anonymousId').isString().notEmpty().withMessage('Anonymous ID is required')
+];
+
 // POST /api/symptoms - Report symptoms
 router.post('/', validateSymptomReport, async (req, res) => {
   try {
@@ -33,6 +93,20 @@ router.post('/', validateSymptomReport, async (req, res) => {
     }
 
     const { symptoms, location, temperature, symptomStartDate, anonymousId, deviceId } = req.body;
+    const clientIp = getClientIp(req);
+
+    if (!clientIp) {
+      return res.status(400).json({ error: 'Unable to determine client IP address' });
+    }
+
+    const existingReport = await Symptom.findOne({ ipAddress: clientIp, isActive: true });
+    if (existingReport) {
+      return res.status(409).json({
+        error: 'A report has already been submitted from this IP address. Please edit the existing report instead.',
+        reportId: existingReport._id,
+        report: sanitizeSymptomReport(existingReport)
+      });
+    }
 
     // Get or create anonymous user
     let user = await User.findOne({ anonymousId });
@@ -46,26 +120,12 @@ router.post('/', validateSymptomReport, async (req, res) => {
     }
 
     // Moderate content if notes are provided
-    let moderationStatus = 'approved';
-    let moderationReason = '';
-
-    const symptomsWithNotes = symptoms.filter(s => s.notes);
-    if (symptomsWithNotes.length > 0) {
-      try {
-        const moderationResult = await moderateContent(
-          symptomsWithNotes.map(s => s.notes).join(' ')
-        );
-        moderationStatus = moderationResult.isSafe ? 'approved' : 'flagged';
-        moderationReason = moderationResult.reason;
-      } catch (error) {
-        console.error('Content moderation error:', error);
-        // Continue with approved status if moderation fails
-      }
-    }
+    const { moderationStatus, moderationReason } = await moderateSymptomNotes(symptoms);
 
     // Create symptom report
     const symptomReport = new Symptom({
       userId: user._id,
+      ipAddress: clientIp,
       location: {
         type: 'Point',
         coordinates: location.coordinates,
@@ -105,12 +165,165 @@ router.post('/', validateSymptomReport, async (req, res) => {
     res.status(201).json({
       message: 'Symptom report submitted successfully',
       reportId: symptomReport._id,
-      moderationStatus
+      moderationStatus,
+      report: sanitizeSymptomReport(symptomReport)
     });
 
   } catch (error) {
     console.error('Error reporting symptoms:', error);
     res.status(500).json({ error: 'Failed to submit symptom report' });
+  }
+});
+
+// PUT /api/symptoms/:reportId - Update existing report
+router.put('/:reportId', validateSymptomReport, async (req, res) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+
+    const { reportId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(reportId)) {
+      return res.status(400).json({ error: 'Invalid report ID' });
+    }
+
+    const { symptoms, location, temperature, symptomStartDate, anonymousId } = req.body;
+    const clientIp = getClientIp(req);
+
+    const user = await User.findOne({ anonymousId });
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const symptomReport = await Symptom.findById(reportId);
+    if (!symptomReport || !symptomReport.isActive) {
+      return res.status(404).json({ error: 'Report not found' });
+    }
+
+    const ownsReport =
+      symptomReport.userId.equals(user._id) ||
+      (clientIp && symptomReport.ipAddress === clientIp);
+
+    if (!ownsReport) {
+      return res.status(403).json({ error: 'You are not allowed to edit this report' });
+    }
+
+    const { moderationStatus, moderationReason } = await moderateSymptomNotes(symptoms);
+
+    symptomReport.symptoms = symptoms;
+    symptomReport.location = {
+      type: 'Point',
+      coordinates: location.coordinates,
+      region: location.region || {},
+      accuracy: location.accuracy || 'medium'
+    };
+    symptomReport.temperature = temperature;
+    if (symptomStartDate) {
+      symptomReport.symptomStartDate = new Date(symptomStartDate);
+    }
+    symptomReport.moderationStatus = moderationStatus;
+    symptomReport.moderationReason = moderationReason;
+    if (!symptomReport.ipAddress && clientIp) {
+      symptomReport.ipAddress = clientIp;
+    }
+
+    await symptomReport.save();
+
+    if (location.region && location.region.city) {
+      const locationDoc = await Location.findOne({
+        name: location.region.city,
+        type: 'city'
+      });
+
+      if (locationDoc) {
+        await locationDoc.updateRiskMetrics();
+      }
+    }
+
+    if (location.region && location.region.city) {
+      io.to(location.region.city).emit('symptom-updated', {
+        region: location.region.city,
+        symptomCount: symptoms.length,
+        timestamp: new Date(),
+        reportId: symptomReport._id
+      });
+    }
+
+    res.json({
+      message: 'Symptom report updated successfully',
+      reportId: symptomReport._id,
+      moderationStatus,
+      report: sanitizeSymptomReport(symptomReport)
+    });
+  } catch (error) {
+    console.error('Error updating symptom report:', error);
+    res.status(500).json({ error: 'Failed to update symptom report' });
+  }
+});
+
+// DELETE /api/symptoms/:reportId - Remove existing report
+router.delete('/:reportId', validateReportOwnership, async (req, res) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+
+    const { reportId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(reportId)) {
+      return res.status(400).json({ error: 'Invalid report ID' });
+    }
+
+    const { anonymousId } = req.body;
+    const clientIp = getClientIp(req);
+
+    const user = await User.findOne({ anonymousId });
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const symptomReport = await Symptom.findById(reportId);
+    if (!symptomReport || !symptomReport.isActive) {
+      return res.status(404).json({ error: 'Report not found' });
+    }
+
+    const ownsReport =
+      symptomReport.userId.equals(user._id) ||
+      (clientIp && symptomReport.ipAddress === clientIp);
+
+    if (!ownsReport) {
+      return res.status(403).json({ error: 'You are not allowed to delete this report' });
+    }
+
+    symptomReport.isActive = false;
+    await symptomReport.save();
+
+    const reportCity = symptomReport.location?.region?.city;
+    if (reportCity) {
+      const locationDoc = await Location.findOne({
+        name: reportCity,
+        type: 'city'
+      });
+
+      if (locationDoc) {
+        await locationDoc.updateRiskMetrics();
+      }
+
+      io.to(reportCity).emit('symptom-deleted', {
+        region: reportCity,
+        timestamp: new Date(),
+        reportId: symptomReport._id
+      });
+    }
+
+    res.json({
+      message: 'Symptom report deleted successfully',
+      reportId: symptomReport._id
+    });
+  } catch (error) {
+    console.error('Error deleting symptom report:', error);
+    res.status(500).json({ error: 'Failed to delete symptom report' });
   }
 });
 

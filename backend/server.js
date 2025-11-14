@@ -28,6 +28,13 @@ const io = socketIo(server, {
 // Export io immediately to avoid circular dependency
 module.exports = { io };
 
+// Configure trusted proxies (if any). Leaving TRUST_PROXY undefined keeps the default (no trust).
+const trustProxySetting = process.env.TRUST_PROXY?.trim();
+if (trustProxySetting) {
+  app.set('trust proxy', trustProxySetting);
+  console.log(`[server] trust proxy enabled for: ${trustProxySetting}`);
+}
+
 // Middleware
 app.use(helmet());
 app.use(cors({
@@ -57,6 +64,7 @@ app.use('/api/symptoms', require('./routes/symptoms'));
 app.use('/api/alerts', require('./routes/alerts'));
 app.use('/api/chatbot', require('./routes/chatbot'));
 app.use('/api/locations', require('./routes/locations'));
+app.use('/api/shield-mode', require('./routes/shieldMode'));
 
 // Initialize periodic aggregation
 const { initializePeriodicAggregation } = require('./utils/aggregationService');

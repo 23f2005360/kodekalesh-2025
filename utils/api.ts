@@ -78,6 +78,21 @@ class ApiService {
     });
   }
 
+  async updateSymptomReport(reportId: string, data: SymptomReportData): Promise<AxiosResponse> {
+    const anonymousId = await this.getAnonymousId();
+    return this.api.put(`/symptoms/${reportId}`, {
+      ...data,
+      anonymousId
+    });
+  }
+
+  async deleteSymptomReport(reportId: string): Promise<AxiosResponse> {
+    const anonymousId = await this.getAnonymousId();
+    return this.api.delete(`/symptoms/${reportId}`, {
+      data: { anonymousId }
+    });
+  }
+
   async getSymptomStats(region: string, timeframe: string = '7d'): Promise<AxiosResponse> {
     return this.api.get(`/symptoms/stats/${region}`, {
       params: { timeframe }
@@ -180,6 +195,36 @@ class ApiService {
       };
     }
   }
+
+  // Shield Mode API
+  async updateShieldModeStatus(bluetoothId: string, enabled: boolean): Promise<AxiosResponse> {
+    const anonymousId = await this.getAnonymousId();
+    return this.api.post('/shield-mode/status', {
+      anonymousId,
+      bluetoothId,
+      enabled
+    });
+  }
+
+  async checkNearbyDevices(bluetoothIds: string[]): Promise<AxiosResponse> {
+    return this.api.post('/shield-mode/check', {
+      bluetoothIds
+    });
+  }
+
+  async updateSymptomFlag(): Promise<AxiosResponse> {
+    const anonymousId = await this.getAnonymousId();
+    return this.api.post('/shield-mode/update-symptoms', {
+      anonymousId
+    });
+  }
+
+  async getMyShieldModeStatus(): Promise<AxiosResponse> {
+    const anonymousId = await this.getAnonymousId();
+    return this.api.get('/shield-mode/my-status', {
+      params: { anonymousId }
+    });
+  }
 }
 
 // Types
@@ -211,6 +256,19 @@ export interface UserPreferences {
   notificationsEnabled: boolean;
   locationAccuracy: 'high' | 'medium' | 'low';
   language: string;
+}
+
+export interface NearbyDevice {
+  bluetoothId: string;
+  hasSymptoms: boolean;
+  symptomCount: number;
+  lastReportedAt: string;
+  commonSymptoms: string[];
+}
+
+export interface ShieldModeStatus {
+  enabled: boolean;
+  hasSymptomsFlag: boolean;
 }
 
 export const apiService = new ApiService();

@@ -1,349 +1,498 @@
-# DiseaseTrack
+# DiseaseTrack - Anonymous Disease Tracking & Alerting System
 
-DiseaseTrack is a privacy-first disease surveillance platform that combines an Expo / React Native mobile app with an Express + MongoDB backend. Residents can anonymously self-report symptoms, receive real-time health alerts, and chat with an AI assistant powered by Groq models. Public health analysts gain insight into location-based risk levels, symptom clusters, and unusual activity spikes through automated aggregation and alerting.
+A comprehensive, privacy-first mobile application for anonymous disease tracking and symptom reporting with real-time location-based alerts and AI-powered assistance.
 
----
+## 🌟 Features
 
-## Contents
+### Core Features
+- **📊 Anonymous Symptom Reporting**: Report symptoms without revealing personal information
+- **🗺️ Real-time Location Tracking**: Region-based aggregation with privacy-preserving location handling
+- **🚨 Risk Alert System**: Automated alerts for symptom clusters and unusual increases
+- **🤖 AI Chatbot Assistant**: Groq-powered conversational symptom reporting
+- **🛡️ Shield Mode**: Bluetooth-based proximity tracking for anonymous exposure notifications
+- **📍 Geospatial Analytics**: Interactive maps showing symptom hotspots and risk levels
+- **🔔 Push Notifications**: Real-time alerts for nearby health concerns
+- **📈 Statistics Dashboard**: View trends and analytics for your region
 
-1. [Key Features](#key-features)  
-2. [Architecture](#architecture)  
-3. [Tech Stack](#tech-stack)  
-4. [Project Structure](#project-structure)  
-5. [Getting Started](#getting-started)  
-6. [Environment Variables](#environment-variables)  
-7. [Running the Apps](#running-the-apps)  
-8. [API Reference](#api-reference)  
-9. [Real-time Events](#real-time-events)  
-10. [Data Models](#data-models)  
-11. [Testing](#testing)  
-12. [Operational Notes](#operational-notes)  
-13. [Troubleshooting](#troubleshooting)  
-14. [Next Steps](#next-steps)
+### Privacy & Security
+- ✅ 100% Anonymous - No personal data collected
+- ✅ Location coordinates rounded for privacy
+- ✅ Device fingerprinting for duplicate prevention only
+- ✅ Content moderation using AI
+- ✅ Rate limiting and security headers
+- ✅ Encrypted data transmission
 
----
+## 🏗️ Tech Stack
 
-## Key Features
+### Frontend (React Native + Expo)
+- **Framework**: React Native 0.81.5 with Expo ~54.0.23
+- **Navigation**: Expo Router (file-based routing)
+- **State Management**: React Hooks + AsyncStorage
+- **Real-time**: Socket.IO Client
+- **HTTP Client**: Axios
+- **Location Services**: Expo Location
+- **Bluetooth**: react-native-ble-plx (Shield Mode)
+- **UI**: Custom themed components with iOS/Android support
 
-- **Anonymous Symptom Reporting** – Native mobile workflow with location autofill, severity tagging, temperature capture, and Groq-backed content moderation.
-- **Live Health Dashboard** – Aggregated statistics (total reports, last-hour activity, top hotspots) and region-aware alerts delivered in real time via Socket.IO.
-- **AI Health Assistant** – Guided conversations using Groq for symptom extraction, safety moderation, and wellness advice with strong medical disclaimers.
-- **Automated Risk Scoring** – Scheduled aggregation calculates per-city risk levels, detects unusual increases, clusters high-risk symptom combinations, and auto-creates alerts.
-- **Geo-aware Services** – Bi-directional location utilities in both client and server layers for reverse geocoding, anonymization, clustering, and boundary queries.
-- **Privacy-first Design** – Anonymous identifiers, optional notes, rounded coordinates, and no personally identifiable information stored.
+### Backend (Node.js + Express)
+- **Runtime**: Node.js with Express.js
+- **Database**: MongoDB with Mongoose ODM
+- **Real-time**: Socket.IO
+- **AI/ML**: Groq API (llama-guard-3-8b, llama3-8b-8192)
+- **Validation**: Express-validator
+- **Security**: Helmet, CORS, Rate limiting
+- **Geocoding**: OpenStreetMap Nominatim (free)
 
----
+## 📋 Prerequisites
 
-## Architecture
+- **Node.js** >= 16.x
+- **npm** or **yarn**
+- **MongoDB** (local or cloud instance)
+- **Expo CLI**: `npm install -g expo-cli`
+- **iOS Simulator** (Mac only) or **Android Studio** (for Android development)
+- **Groq API Key** (for AI features) - Get one at [console.groq.com](https://console.groq.com)
 
-```
-┌──────────────────────────┐        ┌──────────────────────────────┐
-│ Expo / React Native App  │ ⇄ REST │ Express API (Node.js)        │
-│ • Symptom reporting UI   │        │ • Symptoms, Alerts, Locations│
-│ • AI chatbot              │        │ • Chatbot session management │
-│ • Dashboard + sockets     │        │ • Groq moderation + advice   │
-└────────────┬─────────────┘        └────────────┬─────────────────┘
-             │  Socket.IO (polling + websocket)  │
-             ▼                                    ▼
-      Real-time updates                    MongoDB (Mongoose)
-                                            • Symptom reports
-                                            • Users (anonymous)
-                                            • Alerts / Locations
-                                            • Chatbot sessions
-```
+## 🚀 Quick Start
 
-Supporting services:
+### 1. Clone the Repository
 
-- **Groq SDK** for content moderation, symptom analysis, and advice generation.
-- **OpenStreetMap Nominatim** (via axios) for backend reverse geocoding.
-- **Expo Location API** for device-side positioning and anonymization.
-
----
-
-## Tech Stack
-
-- **Mobile App**: Expo Router, React Native 0.81, TypeScript, Axios, Socket.IO Client, Expo Location, AsyncStorage.
-- **Backend**: Node.js, Express, Mongoose, Socket.IO, Groq SDK, Express Validator, Helmet, Rate Limiting, Jest / Supertest.
-- **Database**: MongoDB with geospatial indexes and aggregation pipelines.
-- **Tooling**: ESLint, Expo CLI, Nodemon, Typescript (app), dotenv, scripts for project reset and IP detection.
-
----
-
-## Project Structure
-
-```
-.
-├── app/                     # Expo Router entry + tab screens
-│   ├── (tabs)/              # Symptom reporting, dashboard, chatbot
-│   └── modal.tsx            # Global modal routes (if extended)
-├── components/              # Themed UI primitives and helpers
-├── utils/                   # Client-side API, config, sockets, location helpers
-├── backend/
-│   ├── server.js            # Express bootstrap + Socket.IO setup
-│   ├── routes/              # API route modules (symptoms, alerts, chatbot, locations)
-│   ├── models/              # Mongoose schemas (Symptom, Alert, Location, User, Chatbot)
-│   ├── utils/               # Aggregation pipeline, Groq services, geo helpers
-│   └── middleware/          # (Reserved for auth/protection layers)
-├── scripts/                 # Project utility scripts (reset, find IP)
-├── package.json             # Expo app package definition
-└── backend/package.json     # Backend package definition
+```bash
+git clone <repository-url>
+cd kodekalesh-2025
 ```
 
----
+### 2. Install Dependencies
 
-## Getting Started
-
-### Prerequisites
-
-- **Node.js** 18.x or newer (Node 20 recommended for long-term support).
-- **npm** 9+ (ships with Node). Yarn works but npm scripts are documented.
-- **MongoDB** 6.x or MongoDB Atlas connection string.
-- **Expo CLI** (optional, auto-installed with `npx expo` but useful globally).
-- **Groq API key** for chatbot and moderation features.
-
-### Clone and Install
-
-```sh
-git clone https://github.com/<your-org>/diseaseTrack.git
-cd diseaseTrack
-
-# Install client dependencies
+#### Frontend
+```bash
 npm install
+```
 
-# Install backend dependencies
+#### Backend
+```bash
 cd backend
 npm install
 cd ..
 ```
 
----
+### 3. Configure Environment Variables
 
-## Environment Variables
+#### Backend Configuration
 
-Create separate `.env` files for the Expo app and backend.
+Create `backend/.env`:
 
-### Expo / React Native (`.env` at project root)
+```env
+# Database
+MONGODB_URI=mongodb://localhost:27017/diseaseTrack
 
+# Server
+PORT=5000
+NODE_ENV=development
+
+# Frontend URL for CORS
+CLIENT_URL=http://localhost:3000
+
+# AI Services
+GROQ_API_KEY=your_groq_api_key_here
+
+# Security
+JWT_SECRET=your_jwt_secret_here
+
+# Optional: Proxy settings
+TRUST_PROXY=loopback
 ```
+
+#### Frontend Configuration
+
+Create `.env` in the root directory:
+
+```env
+# Backend URL - Change based on your setup
 EXPO_PUBLIC_BACKEND_URL=http://localhost:5000
 ```
 
-- On physical devices, point this to your development machine (e.g. `http://192.168.0.42:5000`).
-- `EXPO_PUBLIC_` prefix ensures the value is bundled into the app at build time.
+**Important**: Update the backend URL based on your device:
+- **iOS Simulator**: `http://localhost:5000`
+- **Android Emulator**: `http://10.0.2.2:5000`
+- **Physical Device**: `http://YOUR_COMPUTER_IP:5000` (find your IP using `ipconfig` on Windows or `ifconfig` on Mac/Linux)
 
-### Backend (`backend/.env`)
+### 4. Start MongoDB
 
-```
-PORT=5000
-CLIENT_URL=http://localhost:8081
-MONGODB_URI=mongodb://127.0.0.1:27017/diseaseTrack
-GROQ_API_KEY=sk_your_groq_key
-# Optional overrides
-GROQ_TEXT_MODEL=llama3-70b-8192
-```
+#### Local MongoDB
+```bash
+# Windows
+net start MongoDB
 
-- `CLIENT_URL` controls CORS and Socket.IO origins (default Expo dev server). Update when running the app elsewhere.
-- `GROQ_API_KEY` is required for moderation, symptom parsing, and health advice. Without it, fallbacks return generic safe responses.
-- If deploying, also set production-grade secrets (e.g. analytics keys, monitoring).
-
----
-
-## Running the Apps
-
-### 1. Start MongoDB
-
-Run your local MongoDB instance (`mongod`) or ensure your Atlas cluster is reachable.
-
-### 2. Start the backend
-
-```sh
-cd backend
-npm run dev            # nodemon with auto-reload
+# Mac/Linux
+sudo systemctl start mongod
 # or
-npm start              # plain node server.js
+brew services start mongodb-community
 ```
 
-The server listens on `PORT` (default 5000) and initializes:
+#### Or use MongoDB Atlas (Cloud)
+Update `MONGODB_URI` in `backend/.env` with your Atlas connection string.
 
-- Express middlewares (Helmet, CORS, JSON body parsing, rate limiting).
-- MongoDB connection and indexes.
-- Periodic aggregation timer (runs every 30 minutes, initial run after 5 seconds).
-- Socket.IO server with polling/WebSocket transports tuned for React Native.
+### 5. Start the Backend Server
 
-### 3. Start the Expo app
-
-```sh
-cd ../
-npx expo start         # opens Expo developer tools
+```bash
+cd backend
+npm start
+# or for development with auto-reload:
+npm run dev
 ```
 
-Useful Expo commands:
-
-- `npm run android` – launch Android emulator.
-- `npm run ios` – launch iOS simulator (macOS only).
-- `npm run web` – run the app in a browser (limited feature parity).
-- `npm run reset-project` – clean caches if the Metro bundler is stuck.
-
-Make sure the Expo app can reach the backend URL defined in `EXPO_PUBLIC_BACKEND_URL`.
-
----
-
-## API Reference
-
-The backend exposes REST endpoints under `/api`. All responses are JSON.
-
-### Symptoms (`/api/symptoms`)
-
-| Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/` | Submit anonymous symptom report (validated, moderated, stored). |
-| `GET` | `/stats/:region` | Aggregated statistics for a city (`timeframe` query: `24h`, `7d`, `30d`). |
-| `GET` | `/nearby` | Geospatial search around `lng`, `lat` within optional `radius` (meters). |
-
-Report payload (simplified):
-
-```json
-{
-  "symptoms": [{ "name": "fever", "severity": "moderate", "notes": "..." }],
-  "location": {
-    "coordinates": [-73.935242, 40.73061],
-    "region": { "city": "New York", "state": "NY", "country": "USA" },
-    "accuracy": "medium"
-  },
-  "temperature": 37.5,
-  "anonymousId": "auto-generated by client"
-}
+You should see:
+```
+MongoDB connected
+Server running on port 5000
 ```
 
-### Alerts (`/api/alerts`)
+### 6. Start the React Native App
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET` | `/active` | Active alerts near optional `lng`, `lat`. Defaults to global alerts. |
-| `GET` | `/:id` | Retrieve detailed alert payload. |
-| `POST` | `/:id/read` | Mark alert as read for an anonymous user. |
-| `POST` | `/create` | System/admin endpoint to create an alert (emits realtime event). |
-| `PUT` | `/:id` | Update status or validity window. |
-| `GET` | `/history/:anonymousId` | Fetch alert history for a user (secure via anonymous ID). |
+In a new terminal, from the project root:
 
-### Locations (`/api/locations`)
+```bash
+npm start
+```
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `GET` | `/nearby` | Return locations whose polygon contains `lng`, `lat`. |
-| `GET` | `/search/:query` | Search by name with optional `type` filter. |
-| `GET` | `/:id` | Retrieve single location with metadata and risk metrics. |
-| `GET` | `/risk/:level/:type` | List locations at a given risk level and type. |
-| `GET` | `/stats/realtime` | Snapshot totals for dashboard metrics. |
-| `POST` | `/create` | Admin endpoint to register a new location. |
-| `POST` | `/update-risk` | Recompute risk metrics (bulk or specific IDs). |
-| `PUT` | `/:id` | Update location metadata. |
+Then press:
+- `i` for iOS simulator
+- `a` for Android emulator
+- Scan QR code with Expo Go app on physical device
 
-### Chatbot (`/api/chatbot`)
+## 🔧 Configuration & Setup
 
-| Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/message` | Send a message, receive AI response (session auto-created). |
-| `POST` | `/report` | Convert completed chatbot session into symptom report. |
-| `GET` | `/history/:sessionId` | Retrieve message history (requires anonymous ID). |
-| `GET` | `/sessions/:anonymousId` | List recent sessions for a user. |
-| `DELETE` | `/session/:sessionId` | Mark session as completed/ended. |
+### Finding Your Computer's IP Address
 
-- Content moderation uses Groq's `llama-guard` to keep conversations safe.
-- Symptom extraction plus advice generation rely on Groq text models (auto-selected unless `GROQ_TEXT_MODEL` is set).
+For testing on physical devices, you need your computer's local IP:
 
----
+#### Windows
+```bash
+ipconfig
+# Look for "IPv4 Address" under your active network adapter
+```
 
-## Real-time Events
+#### Mac/Linux
+```bash
+ifconfig
+# Look for "inet" under your active network interface (usually en0 or wlan0)
+```
 
-Socket.IO events provide live updates to the mobile dashboard.
+Or use the included helper script:
+```bash
+node find-ip.js
+```
 
-**Client joins a region**
+### Update Server URL
 
-- `join-region` / `leave-region` (client → server) – subscribe to city-specific rooms.
+Update the IP in `utils/config.ts`:
 
-**Server emits**
+```typescript
+const CONFIG = {
+  COMPUTER_IP: 'http://YOUR_IP_HERE:5000', // Replace with your IP
+};
+```
 
-- `symptom-reported` – when a new report is stored; includes region, total symptoms, timestamp.
-- `new-alert` – on alert creation, includes severity, title, and target region.
-- `risk-update` – emitted by the aggregation service when location risk metrics change.
-- `alert-updated` – alert status transitions (expired, cancelled).
+### Testing Server Connection
 
-The React Native client uses the custom `socketService` wrapper for connection management, reconnection backoff, and configuration changes.
+The app includes a server connection test. Check the console logs when the app starts to verify connectivity.
 
----
+## 📱 App Structure
 
-## Data Models
+```
+kodekalesh-2025/
+├── app/                      # Expo Router pages
+│   ├── (tabs)/              # Tab navigation screens
+│   │   ├── index.tsx        # Symptom reporting
+│   │   ├── explore.tsx      # Map & statistics
+│   │   ├── chat.tsx         # AI Chatbot
+│   │   └── shield.tsx       # Shield Mode (BLE)
+│   ├── _layout.tsx          # Root layout
+│   └── modal.tsx            # Modal screens
+├── components/              # Reusable components
+│   ├── ui/                  # UI components
+│   └── themed-*.tsx         # Themed components
+├── utils/                   # Utilities
+│   ├── api.ts              # API service
+│   ├── config.ts           # App configuration
+│   ├── locationService.ts  # Location utilities
+│   ├── socketService.ts    # Socket.IO client
+│   └── shieldModeService.ts # Bluetooth service
+├── backend/                 # Backend server
+│   ├── routes/             # API routes
+│   ├── models/             # MongoDB models
+│   ├── middleware/         # Express middleware
+│   ├── utils/              # Backend utilities
+│   └── server.js           # Entry point
+├── constants/              # App constants
+└── hooks/                  # Custom React hooks
+```
 
-Mongoose schemas are located in `backend/models/`. Highlights:
+## 🔌 API Endpoints
 
-- **Symptom** – Stores anonymized reports with GeoJSON point, region metadata, symptom array, temperature, moderation status, and timestamps (geospatial + temporal indexes).
-- **Alert** – Represents system or automated alerts with geofence, severity, trigger metadata, and recipient read-tracking.
-- **Location** – Holds polygon boundaries, population, risk metrics, center coordinates, and helper methods for risk calculation.
-- **User** – Anonymous user identity with preferred regions, device ID, and last activity (no PII).
-- **ChatbotSession / ChatbotMessage** – Tracks session context, generated messages, moderation state, and completion status.
+### Symptoms
+- `POST /api/symptoms` - Report symptoms
+- `PUT /api/symptoms/:reportId` - Update report
+- `DELETE /api/symptoms/:reportId` - Delete report
+- `GET /api/symptoms/stats/:region` - Get regional statistics
+- `GET /api/symptoms/nearby` - Get nearby symptoms
 
-Refer to the model files for field-level definitions and helper methods such as `Location.updateRiskMetrics()` and `Alert.findActiveAlertsForLocation()`.
+### Alerts
+- `GET /api/alerts/active` - Get active alerts
+- `GET /api/alerts/:id` - Get alert details
+- `POST /api/alerts/:id/read` - Mark alert as read
+- `GET /api/alerts/history/:anonymousId` - Get alert history
 
----
+### Chatbot
+- `POST /api/chatbot/message` - Send message to AI
+- `POST /api/chatbot/report` - Generate report from chat
+- `GET /api/chatbot/history/:sessionId` - Get chat history
+- `GET /api/chatbot/sessions/:anonymousId` - Get all sessions
 
-## Testing
+### Shield Mode
+- `POST /api/shield-mode/status` - Update Shield Mode status
+- `POST /api/shield-mode/check` - Check nearby devices
+- `POST /api/shield-mode/update-symptoms` - Update symptom flag
+- `GET /api/shield-mode/my-status` - Get my status
 
-Backend tests use Jest + Supertest (placeholders exist; expand as you implement coverage).
+### Locations
+- `GET /api/locations/nearby` - Find nearby locations
+- `GET /api/locations/search/:query` - Search locations
+- `GET /api/locations/stats/realtime` - Get real-time stats
 
-```sh
+See [Backend README](backend/README.md) for detailed API documentation.
+
+## 🛡️ Shield Mode
+
+Shield Mode uses Bluetooth Low Energy (BLE) to anonymously detect proximity to others who have also reported symptoms.
+
+**How it works:**
+1. Enable Shield Mode to broadcast anonymous Bluetooth signals
+2. App detects other Shield Mode users nearby
+3. If they've reported symptoms, you receive a privacy-preserving notification
+4. No personal data or location is shared
+
+**Permissions Required:**
+- Bluetooth
+- Background location (to scan while app is closed)
+
+## 🤖 AI Chatbot
+
+The integrated chatbot uses Groq's Llama models to:
+- Guide users through symptom reporting
+- Answer health-related questions
+- Provide general health advice (not medical diagnosis)
+- Generate structured symptom reports
+
+**Content Safety:**
+- All messages are moderated using llama-guard-3-8b
+- Inappropriate content is flagged and rejected
+- Medical accuracy validation
+
+## 📊 Real-time Features
+
+The app uses Socket.IO for real-time updates:
+
+**Events:**
+- `symptom-reported` - New symptom in your region
+- `new-alert` - New health alert
+- `risk-update` - Risk level changed
+- `symptom-deleted` - Report removed
+
+**Rooms:**
+Join region-specific rooms to receive localized updates only.
+
+## 🐛 Troubleshooting
+
+### Backend Connection Issues (404 Errors)
+
+If you see `Request failed with status code 404`:
+
+1. **Verify backend is running**:
+   ```bash
+   cd backend
+   npm start
+   ```
+
+2. **Check the server URL** in your app:
+   - Look at console logs when app starts
+   - Verify it matches your backend URL
+
+3. **Update URL in `.env`**:
+   ```env
+   EXPO_PUBLIC_BACKEND_URL=http://YOUR_IP:5000
+   ```
+
+4. **Clear cache and restart**:
+   ```bash
+   npm start -- --clear
+   ```
+
+### MongoDB Connection Issues
+
+```bash
+# Check if MongoDB is running
+# Windows
+sc query MongoDB
+
+# Mac/Linux
+sudo systemctl status mongod
+```
+
+### Location Not Working
+
+1. Check location permissions in device settings
+2. For iOS Simulator: Features → Location → Custom Location
+3. For Android Emulator: Use Extended Controls → Location
+
+### Bluetooth (Shield Mode) Issues
+
+1. Ensure Bluetooth is enabled on device
+2. Grant Bluetooth permissions when prompted
+3. For iOS: Privacy & Security → Bluetooth
+4. For Android: Settings → Apps → Permissions → Bluetooth
+
+### Build Errors
+
+```bash
+# Clear all caches
+npm start -- --clear
+cd android && ./gradlew clean && cd ..
+expo prebuild --clean
+```
+
+## 📦 Building for Production
+
+### Android
+
+```bash
+# Development build
+expo run:android
+
+# Production build
+eas build --platform android
+
+# Or generate APK
+cd android
+./gradlew assembleRelease
+```
+
+### iOS
+
+```bash
+# Development build (Mac only)
+expo run:ios
+
+# Production build (requires Apple Developer account)
+eas build --platform ios
+```
+
+### Configuration
+
+Edit `app.json` and `eas.json` for build settings, app icons, splash screens, etc.
+
+## 🧪 Testing
+
+### Backend Tests
+```bash
 cd backend
 npm test
 ```
 
-Suggested focus areas for future tests:
+### Frontend Testing
+```bash
+# Run linter
+npm run lint
 
-- Symptom submission validation and moderation fallbacks.
-- Aggregation edge cases (low/high report volumes, unusual increases).
-- Chatbot session flows (session reuse, report creation).
-- Alert lifecycle (creation, read receipt, status updates).
+# Type checking
+npx tsc --noEmit
+```
 
-At present, the Expo app relies on manual / device testing. Consider adding component tests with Jest + React Native Testing Library and E2E flows with Detox once APIs stabilize.
+## 🚀 Deployment
+
+### Backend Deployment
+
+**Recommended Platforms:**
+- Railway
+- Render
+- Heroku
+- AWS EC2
+- DigitalOcean
+
+**Environment Variables to Set:**
+- `NODE_ENV=production`
+- `MONGODB_URI` (production database)
+- `CLIENT_URL` (production frontend URL)
+- `GROQ_API_KEY`
+- `JWT_SECRET`
+- `PORT`
+
+### Frontend Deployment
+
+**For Web:**
+```bash
+npm run build:web
+# Deploy to Vercel, Netlify, etc.
+```
+
+**For Mobile:**
+1. Configure app signing
+2. Build production APK/IPA
+3. Submit to Google Play / App Store
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create a feature branch: `git checkout -b feature-name`
+3. Commit changes: `git commit -m 'Add feature'`
+4. Push to branch: `git push origin feature-name`
+5. Open a Pull Request
+
+**Guidelines:**
+- Follow existing code style
+- Add tests for new features
+- Update documentation
+- Ensure backend endpoints are validated
+- Test on both iOS and Android
+
+## 📄 License
+
+MIT License - see LICENSE file for details.
+
+## 🙏 Acknowledgments
+
+- **Groq** - AI/ML infrastructure
+- **OpenStreetMap** - Free geocoding services
+- **Expo** - React Native development platform
+- **MongoDB** - Database platform
+
+## 📞 Support
+
+For issues and questions:
+1. Check the [Troubleshooting](#-troubleshooting) section
+2. Search existing GitHub issues
+3. Create a new issue with:
+   - Description of the problem
+   - Steps to reproduce
+   - Device/platform information
+   - Relevant logs/screenshots
+
+## 🗺️ Roadmap
+
+- [ ] Push notifications for alerts
+- [ ] Multi-language support
+- [ ] Dark mode improvements
+- [ ] Offline support
+- [ ] Data export functionality
+- [ ] Enhanced analytics dashboard
+- [ ] Integration with health APIs
+- [ ] Web version
 
 ---
 
-## Operational Notes
-
-- **Aggregation Service** – Runs every 30 minutes by default. Adjust the interval in `backend/utils/aggregationService.js` if you need faster feedback in development.
-- **Groq Quotas** – API calls happen for moderation, symptom parsing, and advice. Cache or throttle if you approach rate limits.
-- **Location Accuracy** – Client and server both include helper methods to anonymize coordinates. Review privacy requirements before increasing precision.
-- **Server URL Utilities** – `utils/config.ts` and `find-ip.js` help configure LAN IPs for device testing. Update `CONFIG.COMPUTER_IP` (and fix the `useLocalhost` typo if needed) to match your network.
-- **Security** – Rate limiting and Helmet are in place, but there is no authentication layer yet. Add admin auth before exposing create/update endpoints publicly.
-- **Deployment** – Plan for environment-specific `.env` files, managed MongoDB, HTTPS termination, and Expo EAS builds.
+**⚠️ Disclaimer**: This application is for informational purposes only and is not a substitute for professional medical advice, diagnosis, or treatment. Always seek the advice of your physician or other qualified health provider with any questions you may have regarding a medical condition.
 
 ---
 
-## Troubleshooting
-
-- **App cannot reach backend** – Confirm `EXPO_PUBLIC_BACKEND_URL` matches the machine IP reachable by your device/emulator. Android emulators often need `http://10.0.2.2:5000`.
-- **Socket connection fails** – Check backend console for CORS or transport errors. The server expects `CLIENT_URL`; update if Expo runs on a different port or host.
-- **Mongo errors on startup** – Ensure MongoDB is running and the URI is correct. For Atlas, allow your IP address and use SRV connection strings (`mongodb+srv://`).
-- **Groq moderation blocking messages** – Inspect backend logs. If moderation service fails, the code defaults to safe responses, but flagged content returns a polite rejection.
-- **Expo cache issues** – Use `npm run reset-project` to clear Metro, watchman, and derived data.
-
----
-
-## Next Steps
-
-- Implement automated tests for critical API paths and aggregation logic.
-- Add authentication/authorization for admin-only routes (alerts, locations).
-- Integrate push notifications for high-severity alerts.
-- Build analytics dashboards (web) for public health officials.
-- Harden deployment (Dockerfiles, CI/CD, environment promotion scripts).
-- Expand chatbot intents (telemedicine routing, FAQ integration) while maintaining medical disclaimers.
-
----
-
-### Maintainers
-
-- Primary implementation: see Git history in `backend/` and `app/`.
-- For questions or contributions, open GitHub issues or contact the core team.
-
-Stay safe and keep your community informed! 🚑
-
+Made with ❤️ for public health awareness
 

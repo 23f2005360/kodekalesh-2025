@@ -1,22 +1,21 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-  StyleSheet,
-  ScrollView,
-  Alert,
   ActivityIndicator,
-  TouchableOpacity,
+  Alert,
   Platform,
+  ScrollView,
+  StyleSheet,
   TextInput,
-  View,
-  Animated,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import apiService, { Symptom, LocationData } from '@/utils/api';
+import apiService, { LocationData, Symptom, SymptomReportData } from '@/utils/api';
 import locationService from '@/utils/locationService';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const SYMPTOMS_LIST = [
   { name: 'Fever', icon: '🌡️', color: '#ff6b6b' },
@@ -42,6 +41,39 @@ const SEVERITY_LEVELS = [
   { label: 'Severe', value: 'severe', emoji: '😣', color: '#e74c3c', description: 'Very uncomfortable' },
 ];
 
+const REPORT_CACHE_KEY = 'cachedSymptomReport';
+
+const normalizeSymptomKey = (label: string) => label.toLowerCase().replace(/ /g, '_');
+const formatSymptomLabel = (value: string) =>
+  value.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+const findSymptomOptionByValue = (value: string) =>
+  SYMPTOMS_LIST.find(option => normalizeSymptomKey(option.name) === value);
+
+type CachedSymptomReport = {
+  reportId: string;
+  symptoms: Symptom[];
+  location: LocationData | null;
+  temperature?: number;
+  symptomStartDate?: string;
+  updatedAt: string;
+};
+
+const normalizeServerLocation = (serverLocation: any): LocationData | null => {
+  if (
+    !serverLocation ||
+    !Array.isArray(serverLocation.coordinates) ||
+    serverLocation.coordinates.length !== 2
+  ) {
+    return null;
+  }
+
+  return {
+    coordinates: serverLocation.coordinates,
+    region: serverLocation.region,
+    accuracy: serverLocation.accuracy,
+  };
+};
+
 export default function SymptomReportScreen() {
   const [selectedSymptoms, setSelectedSymptoms] = useState<Symptom[]>([]);
   const [currentSymptom, setCurrentSymptom] = useState<string>('');
@@ -52,10 +84,103 @@ export default function SymptomReportScreen() {
   const [locationName, setLocationName] = useState<string>('');
   const [isLoading, setIsLoading] = useState(false);
   const [isGettingLocation, setIsGettingLocation] = useState(false);
+  const [existingReportId, setExistingReportId] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
+  const [editingSymptomIndex, setEditingSymptomIndex] = useState<number | null>(null);
+  const [isDeletingReport, setIsDeletingReport] = useState(false);
+  const isEditingSymptom = editingSymptomIndex !== null;
+  const editingSymptomLabel =
+    editingSymptomIndex !== null && selectedSymptoms[editingSymptomIndex]
+      ? formatSymptomLabel(selectedSymptoms[editingSymptomIndex].name)
+      : '';
+
+  const updateLocationNameFromRegion = useCallback((loc: LocationData | null) => {
+    if (loc?.region?.city || loc?.region?.state) {
+      const city = loc.region?.city || 'Unknown City';
+      const state = loc.region?.state || 'Unknown State';
+      setLocationName(`${city}, ${state}`);
+    }
+  }, []);
+
+  const loadCachedReport = useCallback(async () => {
+    try {
+      const stored = await AsyncStorage.getItem(REPORT_CACHE_KEY);
+      if (!stored) {
+        return;
+      }
+      const parsed: CachedSymptomReport = JSON.parse(stored);
+      if (parsed.symptoms) {
+        setSelectedSymptoms(parsed.symptoms);
+      }
+      if (parsed.location) {
+        setLocation(parsed.location);
+        updateLocationNameFromRegion(parsed.location);
+      }
+      if (typeof parsed.temperature === 'number') {
+        setTemperature(parsed.temperature.toString());
+      }
+      setExistingReportId(parsed.reportId);
+      setLastUpdatedAt(parsed.updatedAt || null);
+    } catch (error) {
+      console.error('Error loading cached symptom report:', error);
+    }
+  }, [updateLocationNameFromRegion]);
+
+  useEffect(() => {
+    loadCachedReport();
+  }, [loadCachedReport]);
 
   useEffect(() => {
     getCurrentLocation();
   }, []);
+
+  const resetSymptomForm = useCallback(() => {
+    setCurrentSymptom('');
+    setSeverity('');
+    setNotes('');
+    setEditingSymptomIndex(null);
+  }, []);
+
+  const persistReportLocally = useCallback(async (
+    reportId: string,
+    payload: {
+      symptoms: Symptom[];
+      location: LocationData | null;
+      temperature?: number;
+      symptomStartDate?: string;
+    }
+  ) => {
+    try {
+      const cached: CachedSymptomReport = {
+        reportId,
+        symptoms: payload.symptoms ?? [],
+        location: payload.location ?? null,
+        temperature: payload.temperature,
+        symptomStartDate: payload.symptomStartDate,
+        updatedAt: new Date().toISOString(),
+      };
+
+      await AsyncStorage.setItem(REPORT_CACHE_KEY, JSON.stringify(cached));
+      setExistingReportId(reportId);
+      setLastUpdatedAt(cached.updatedAt);
+    } catch (error) {
+      console.error('Error caching symptom report:', error);
+    }
+  }, []);
+
+  const clearCachedReport = useCallback(async () => {
+    try {
+      await AsyncStorage.removeItem(REPORT_CACHE_KEY);
+    } catch (error) {
+      console.error('Error clearing cached report:', error);
+    } finally {
+      setExistingReportId(null);
+      setLastUpdatedAt(null);
+      setSelectedSymptoms([]);
+      setTemperature('');
+      resetSymptomForm();
+    }
+  }, [resetSymptomForm]);
 
   const getCurrentLocation = async () => {
     setIsGettingLocation(true);
@@ -73,15 +198,21 @@ export default function SymptomReportScreen() {
           locationData.longitude
         );
         if (geocoded) {
-          setLocationName(`${geocoded.city || 'Unknown City'}, ${geocoded.state || 'Unknown State'}`);
-          setLocation(prev => prev ? {
-            ...prev,
-            region: {
-              city: geocoded.city,
-              state: geocoded.state,
-              country: geocoded.country
+          setLocation(prev => {
+            if (!prev) {
+              return prev;
             }
-          } : null);
+            const updatedLocation: LocationData = {
+              ...prev,
+              region: {
+                city: geocoded.city,
+                state: geocoded.state,
+                country: geocoded.country
+              }
+            };
+            updateLocationNameFromRegion(updatedLocation);
+            return updatedLocation;
+          });
         }
       }
     } catch (error) {
@@ -99,22 +230,97 @@ export default function SymptomReportScreen() {
     }
 
     const newSymptom: Symptom = {
-      name: currentSymptom.toLowerCase().replace(/ /g, '_'),
+      name: normalizeSymptomKey(currentSymptom),
       severity: severity as 'mild' | 'moderate' | 'severe',
       notes: notes.trim() || undefined,
     };
 
-    setSelectedSymptoms([...selectedSymptoms, newSymptom]);
-    setCurrentSymptom('');
-    setSeverity('');
-    setNotes('');
+    setSelectedSymptoms(prev => {
+      const updated = [...prev];
+      if (editingSymptomIndex !== null && updated[editingSymptomIndex]) {
+        updated[editingSymptomIndex] = newSymptom;
+      } else {
+        updated.push(newSymptom);
+      }
+      return updated;
+    });
+
+    resetSymptomForm();
+  };
+
+  const handleEditSymptom = (index: number) => {
+    const symptom = selectedSymptoms[index];
+    if (!symptom) {
+      return;
+    }
+
+    const matchedOption = findSymptomOptionByValue(symptom.name);
+    setCurrentSymptom(matchedOption ? matchedOption.name : formatSymptomLabel(symptom.name));
+    setSeverity(symptom.severity);
+    setNotes(symptom.notes || '');
+    setEditingSymptomIndex(index);
+  };
+
+  const cancelSymptomEdit = () => {
+    resetSymptomForm();
   };
 
   const removeSymptom = (index: number) => {
-    const updated = [...selectedSymptoms];
-    updated.splice(index, 1);
-    setSelectedSymptoms(updated);
+    setSelectedSymptoms(prev => {
+      const updated = [...prev];
+      updated.splice(index, 1);
+      return updated;
+    });
+
+    if (editingSymptomIndex !== null) {
+      if (editingSymptomIndex === index) {
+        resetSymptomForm();
+      } else if (editingSymptomIndex > index) {
+        setEditingSymptomIndex(editingSymptomIndex - 1);
+      }
+    }
   };
+
+  const performDeleteReport = useCallback(async () => {
+    if (!existingReportId) {
+      return;
+    }
+
+    setIsDeletingReport(true);
+    try {
+      await apiService.deleteSymptomReport(existingReportId);
+      await clearCachedReport();
+      
+      // Update Shield Mode symptom flag
+      try {
+        await apiService.updateSymptomFlag();
+      } catch (shieldError) {
+        console.error('Error updating Shield Mode flag:', shieldError);
+      }
+      
+      Alert.alert('Report deleted', 'Your saved report has been removed.');
+    } catch (error) {
+      console.error('Error deleting report:', error);
+      Alert.alert('Delete failed', 'Unable to delete your report. Please try again.');
+    } finally {
+      setIsDeletingReport(false);
+    }
+  }, [existingReportId, clearCachedReport]);
+
+  const confirmDeleteReport = useCallback(() => {
+    if (!existingReportId || isDeletingReport) {
+      return;
+    }
+
+    Alert.alert(
+      'Delete Report',
+      'This will permanently remove your saved report and all symptoms. This action cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => performDeleteReport() }
+      ]
+    );
+  }, [existingReportId, performDeleteReport, isDeletingReport]);
 
   const submitReport = async () => {
     if (selectedSymptoms.length === 0) {
@@ -128,38 +334,111 @@ export default function SymptomReportScreen() {
     }
 
     setIsLoading(true);
+    const parsedTemperature = temperature ? parseFloat(temperature) : undefined;
+    const normalizedTemperature = typeof parsedTemperature === 'number' && !Number.isNaN(parsedTemperature)
+      ? parsedTemperature
+      : undefined;
+
     try {
-      const reportData = {
+      const reportData: SymptomReportData = {
         symptoms: selectedSymptoms,
         location,
-        temperature: temperature ? parseFloat(temperature) : undefined,
+        temperature: normalizedTemperature,
       };
 
-      const response = await apiService.reportSymptoms(reportData);
+      const response = existingReportId
+        ? await apiService.updateSymptomReport(existingReportId, reportData)
+        : await apiService.reportSymptoms(reportData);
 
-      if (response.status === 201) {
-        Alert.alert(
-          'Report Submitted',
-          'Thank you for your anonymous symptom report. This helps track health trends in your community.',
-          [
-            {
-              text: 'OK',
-              onPress: () => {
-                // Reset form
-                setSelectedSymptoms([]);
-                setTemperature('');
-              }
-            }
-          ]
-        );
+      const serverReport = response?.data?.report;
+      const savedReportId: string | null = response?.data?.reportId || existingReportId;
+      const normalizedLocation = normalizeServerLocation(serverReport?.location) ?? location;
+      const finalTemperature = typeof serverReport?.temperature === 'number'
+        ? serverReport.temperature
+        : normalizedTemperature;
+
+      if (savedReportId) {
+        await persistReportLocally(savedReportId, {
+          symptoms: serverReport?.symptoms ?? reportData.symptoms,
+          location: normalizedLocation,
+          temperature: finalTemperature,
+          symptomStartDate: serverReport?.symptomStartDate,
+        });
       }
-    } catch (error) {
-      console.error('Error submitting report:', error);
-      Alert.alert('Submission Failed', 'Unable to submit your report. Please try again.');
+
+      if (serverReport?.symptoms) {
+        setSelectedSymptoms(serverReport.symptoms);
+      }
+
+      if (normalizedLocation) {
+        setLocation(normalizedLocation);
+        updateLocationNameFromRegion(normalizedLocation);
+      }
+
+      setTemperature(
+        typeof finalTemperature === 'number' && !Number.isNaN(finalTemperature)
+          ? finalTemperature.toString()
+          : ''
+      );
+
+      // Update Shield Mode symptom flag
+      try {
+        await apiService.updateSymptomFlag();
+      } catch (shieldError) {
+        console.error('Error updating Shield Mode flag:', shieldError);
+      }
+
+      Alert.alert(
+        existingReportId ? 'Report Updated' : 'Report Submitted',
+        existingReportId
+          ? 'Your existing report has been updated. Thank you for keeping your information current.'
+          : 'Thank you for your anonymous report. You can edit it anytime from this device.'
+      );
+    } catch (error: any) {
+      if (!existingReportId && error?.response?.status === 409) {
+        const conflictReport = error.response.data?.report;
+        const conflictReportId = error.response.data?.reportId;
+        const normalizedLocation = normalizeServerLocation(conflictReport?.location) ?? location;
+
+        if (conflictReport?.symptoms) {
+          setSelectedSymptoms(conflictReport.symptoms);
+        }
+
+        if (normalizedLocation) {
+          setLocation(normalizedLocation);
+          updateLocationNameFromRegion(normalizedLocation);
+        }
+
+        if (typeof conflictReport?.temperature === 'number') {
+          setTemperature(conflictReport.temperature.toString());
+        }
+
+        if (conflictReportId) {
+          await persistReportLocally(conflictReportId, {
+            symptoms: conflictReport?.symptoms || [],
+            location: normalizedLocation,
+            temperature: conflictReport?.temperature,
+            symptomStartDate: conflictReport?.symptomStartDate,
+          });
+        }
+
+        Alert.alert(
+          'Existing Report Found',
+          'A report from this device already exists. We loaded it so you can edit and resubmit.'
+        );
+      } else {
+        console.error('Error submitting report:', error);
+        Alert.alert('Submission Failed', 'Unable to submit your report. Please try again.');
+      }
     } finally {
       setIsLoading(false);
     }
   };
+
+  const submitButtonLabel = existingReportId ? 'Update Saved Report' : 'Submit Anonymous Report';
+  const addSymptomButtonLabel = isEditingSymptom ? 'Save Symptom Changes' : 'Add This Symptom';
+  const addSymptomButtonIcon = isEditingSymptom ? 'pencil.circle.fill' : 'plus.circle.fill';
+  const editingNoticeLabel = editingSymptomLabel || 'this symptom';
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -180,6 +459,23 @@ export default function SymptomReportScreen() {
         </View>
 
         {/* Location Card */}
+        {existingReportId && (
+          <View style={styles.existingReportBanner}>
+            <View style={styles.bannerHeader}>
+              <IconSymbol name="info.circle.fill" size={18} color="#f39c12" />
+              <ThemedText style={styles.bannerTitle}>Existing report detected</ThemedText>
+            </View>
+            <ThemedText style={styles.bannerText}>
+              Updates from this device will edit your saved report. This helps keep community data accurate.
+            </ThemedText>
+            {lastUpdatedAt && (
+              <ThemedText style={styles.bannerTimestamp}>
+                Last updated {new Date(lastUpdatedAt).toLocaleString()}
+              </ThemedText>
+            )}
+          </View>
+        )}
+
         <View style={styles.card}>
           <View style={styles.cardHeader}>
             <ThemedText style={styles.cardIcon}>📍</ThemedText>
@@ -232,13 +528,21 @@ export default function SymptomReportScreen() {
             {selectedSymptoms.map((symptom, index) => {
               const symptomData = SYMPTOMS_LIST.find(s => s.name.toLowerCase().replace(/ /g, '_') === symptom.name);
               const severityData = SEVERITY_LEVELS.find(s => s.value === symptom.severity);
+              const isEditingThis = isEditingSymptom && editingSymptomIndex === index;
               return (
-                <View key={index} style={[styles.selectedSymptomCard, { borderLeftColor: severityData?.color || '#ccc' }]}>
+                <View
+                  key={index}
+                  style={[
+                    styles.selectedSymptomCard,
+                    { borderLeftColor: severityData?.color || '#ccc' },
+                    isEditingThis && styles.selectedSymptomCardEditing
+                  ]}
+                >
                   <View style={styles.selectedSymptomLeft}>
                     <ThemedText style={styles.symptomEmoji}>{symptomData?.icon || '🔴'}</ThemedText>
                     <View style={styles.selectedSymptomInfo}>
                       <ThemedText style={styles.selectedSymptomName}>
-                        {symptom.name.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                        {formatSymptomLabel(symptom.name)}
                       </ThemedText>
                       <View style={styles.severityBadge}>
                         <ThemedText style={styles.severityBadgeText}>
@@ -247,9 +551,14 @@ export default function SymptomReportScreen() {
                       </View>
                     </View>
                   </View>
-                  <TouchableOpacity onPress={() => removeSymptom(index)} style={styles.removeButton}>
-                    <IconSymbol name="xmark.circle.fill" size={24} color="#e74c3c" />
-                  </TouchableOpacity>
+                  <View style={styles.selectedSymptomActions}>
+                    <TouchableOpacity onPress={() => handleEditSymptom(index)} style={styles.editButton}>
+                      <IconSymbol name="square.and.pencil" size={22} color="#2980b9" />
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => removeSymptom(index)} style={styles.removeButton}>
+                      <IconSymbol name="xmark.circle.fill" size={24} color="#e74c3c" />
+                    </TouchableOpacity>
+                  </View>
                 </View>
               );
             })}
@@ -262,6 +571,16 @@ export default function SymptomReportScreen() {
             <ThemedText style={styles.cardIcon}>🤒</ThemedText>
             <ThemedText style={styles.cardTitle}>Select Symptoms</ThemedText>
           </View>
+          
+          {isEditingSymptom && (
+            <View style={styles.editingNotice}>
+              <IconSymbol name="pencil.circle.fill" size={20} color="#d35400" />
+              <View style={styles.editingNoticeText}>
+                <ThemedText style={styles.editingNoticeTitle}>Editing {editingNoticeLabel}</ThemedText>
+                <ThemedText style={styles.editingNoticeSubtitle}>Update the details below or cancel to keep the original entry.</ThemedText>
+              </View>
+            </View>
+          )}
           
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.symptomsScroll}>
             {SYMPTOMS_LIST.map((symptom) => (
@@ -332,10 +651,18 @@ export default function SymptomReportScreen() {
           )}
 
           {currentSymptom && severity && (
-            <TouchableOpacity style={styles.addSymptomButton} onPress={addSymptom}>
-              <IconSymbol name="plus.circle.fill" size={20} color="white" />
-              <ThemedText style={styles.addSymptomButtonText}>Add This Symptom</ThemedText>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity style={styles.addSymptomButton} onPress={addSymptom}>
+                <IconSymbol name={addSymptomButtonIcon} size={20} color="white" />
+                <ThemedText style={styles.addSymptomButtonText}>{addSymptomButtonLabel}</ThemedText>
+              </TouchableOpacity>
+              {isEditingSymptom && (
+                <TouchableOpacity style={styles.cancelEditButton} onPress={cancelSymptomEdit}>
+                  <IconSymbol name="xmark.circle.fill" size={18} color="#8c6d1f" />
+                  <ThemedText style={styles.cancelEditButtonText}>Cancel editing</ThemedText>
+                </TouchableOpacity>
+              )}
+            </>
           )}
         </View>
 
@@ -354,10 +681,31 @@ export default function SymptomReportScreen() {
           ) : (
             <>
               <IconSymbol name="checkmark.circle.fill" size={24} color="white" />
-              <ThemedText style={styles.submitButtonText}>Submit Anonymous Report</ThemedText>
+              <ThemedText style={styles.submitButtonText}>{submitButtonLabel}</ThemedText>
             </>
           )}
         </TouchableOpacity>
+
+        {existingReportId && (
+          <TouchableOpacity
+            style={[
+              styles.deleteReportButton,
+              isDeletingReport && styles.deleteReportButtonDisabled
+            ]}
+            onPress={confirmDeleteReport}
+            disabled={isDeletingReport}
+            activeOpacity={0.85}
+          >
+            {isDeletingReport ? (
+              <ActivityIndicator color="white" size="small" />
+            ) : (
+              <>
+                <IconSymbol name="trash.fill" size={18} color="white" />
+                <ThemedText style={styles.deleteReportButtonText}>Delete Saved Report</ThemedText>
+              </>
+            )}
+          </TouchableOpacity>
+        )}
 
         {/* Privacy Notice */}
         <View style={styles.privacyCard}>
@@ -520,6 +868,11 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     borderLeftWidth: 4,
   },
+  selectedSymptomCardEditing: {
+    borderWidth: 1,
+    borderColor: '#fde3a7',
+    backgroundColor: '#fff9f0',
+  },
   selectedSymptomLeft: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -549,6 +902,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#2980b9',
     fontWeight: '500',
+  },
+  selectedSymptomActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  editButton: {
+    padding: 6,
+    marginRight: 4,
   },
   removeButton: {
     padding: 6,
@@ -694,6 +1055,26 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
   },
+  deleteReportButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#c0392b',
+    marginHorizontal: 16,
+    marginTop: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
+    gap: 8,
+  },
+  deleteReportButtonDisabled: {
+    backgroundColor: '#a93226',
+    opacity: 0.8,
+  },
+  deleteReportButtonText: {
+    color: 'white',
+    fontSize: 15,
+    fontWeight: '600',
+  },
   privacyCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -714,5 +1095,78 @@ const styles = StyleSheet.create({
   },
   privacyBold: {
     fontWeight: '700',
+  },
+  editingNotice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: '#fff6e5',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#ffe0b2',
+  },
+  editingNoticeText: {
+    flex: 1,
+    marginLeft: 10,
+  },
+  editingNoticeTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#c0392b',
+    marginBottom: 2,
+  },
+  editingNoticeSubtitle: {
+    fontSize: 12,
+    color: '#8c6d1f',
+    lineHeight: 16,
+  },
+  existingReportBanner: {
+    backgroundColor: '#fffbea',
+    borderRadius: 16,
+    marginHorizontal: 16,
+    marginBottom: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#ffe58f',
+  },
+  bannerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+    gap: 6,
+  },
+  bannerTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#b37a00',
+  },
+  bannerText: {
+    fontSize: 13,
+    color: '#8c6d1f',
+    lineHeight: 18,
+  },
+  bannerTimestamp: {
+    marginTop: 6,
+    fontSize: 12,
+    color: '#a67c00',
+  },
+  cancelEditButton: {
+    marginTop: 10,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fef4e6',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: '#fde3a7',
+  },
+  cancelEditButtonText: {
+    marginLeft: 8,
+    fontSize: 13,
+    color: '#8c6d1f',
+    fontWeight: '500',
   },
 });

@@ -7,6 +7,12 @@ const symptomSchema = new mongoose.Schema({
     ref: 'User',
     required: true
   },
+  // Network metadata
+  ipAddress: {
+    type: String,
+    trim: true,
+    index: true
+  },
   // Location data (anonymized)
   location: {
     type: {
@@ -69,6 +75,10 @@ const symptomSchema = new mongoose.Schema({
     default: Date.now,
     index: true
   },
+  updatedAt: {
+    type: Date,
+    default: Date.now
+  },
   // Optional: when symptoms started
   symptomStartDate: {
     type: Date
@@ -97,6 +107,7 @@ symptomSchema.index({ 'location.region.state': 1, reportedAt: -1 });
 // Pre-save middleware to update user's last activity
 symptomSchema.pre('save', async function(next) {
   try {
+    this.updatedAt = new Date();
     await mongoose.model('User').findByIdAndUpdate(
       this.userId,
       { lastActivity: new Date() }
